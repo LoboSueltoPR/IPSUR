@@ -1,9 +1,45 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read: if true;
-      allow write: if request.auth != null;
+
+    // Admin = tiene un documento en admins/{su UID de Firebase Auth}.
+    // Se da de alta a mano, una vez por persona, en la consola de Firebase:
+    //   1. Authentication > Users: copiar el "User UID" de la persona.
+    //   2. Firestore > colección "admins" > Agregar documento, con ese UID
+    //      como ID del documento (adentro alcanza con un campo nombre).
+    // Para sacarle el permiso, borrar ese documento.
+    // OJO: crear los documentos ANTES de publicar estas reglas; si no, el
+    // panel entra pero no puede guardar nada.
+    function esAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
+
+    // Publicaciones y agenda: las lee cualquiera, las escribe el panel.
+    match /notes/{id} {
+      allow read: if true;
+      allow write: if esAdmin();
+    }
+    match /agenda/{id} {
+      allow read: if true;
+      allow write: if esAdmin();
+    }
+
+    // Newsletter: cualquiera se suscribe desde el inicio, sin sesión. Nadie
+    // lee ni edita desde la web: los emails se ven en la consola de Firebase.
+    match /newsletter/{id} {
+      allow create: if altaValida(request.resource.data);
+    }
+    function altaValida(d) {
+      return d.keys().hasAll(['nombre', 'email', 'perfil', 'fecha'])
+        && d.keys().hasOnly(['nombre', 'email', 'perfil', 'fecha'])
+        && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 120
+        && d.email is string && d.email.size() <= 254
+        && d.email.matches('[^@ ]+@[^@ ]+[.][^@ ]+')
+        && d.perfil in ['investigador', 'militante', 'profesional', 'interesado', 'sin_especificar']
+        && d.fecha == request.time;
+    }
+
+    // Todo lo demás (incluida la colección admins) queda cerrado.
   }
 }
