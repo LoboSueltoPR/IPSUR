@@ -1,3 +1,4 @@
+// Ejemplo viejo. Las reglas que se despliegan son las de firestore.rules, en la raíz.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
